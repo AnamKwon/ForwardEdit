@@ -232,8 +232,12 @@ def validate_spec(root, c, spec):
     obs = spec.get('observations', {})
     if c.get('generation_backend') == 'vllm' and spec['type'] == 'generate' and obs:
         raise ValueError('vLLM generation observations require a separate actual teacher-forced context pass')
-    if set(obs) - {'layers', 'mlp_layers', 'module_inputs', 'positions', 'mean_answer_tokens', 'first_token_ids', 'generation_logits'}:
+    if set(obs) - {'layers', 'mlp_layers', 'module_inputs', 'positions', 'mean_answer_tokens', 'first_token_ids', 'generation_logits', 'token_probe'}:
         raise ValueError('unknown observation field')
+    if 'token_probe' in obs:  # log p(probe token) at every position: where the model could have taken an action
+        tp = obs['token_probe']
+        if spec['type'] != 'teacher_forced' or not isinstance(tp, list) or not 1 <= len(tp) <= 8 or any(not isinstance(t, str) or not 0 < len(t) <= 32 for t in tp):
+            raise ValueError('token_probe: teacher_forced only, a list of 1..8 strings that are each ONE token (e.g. ["</think>"])')
     module_inputs = obs.get('module_inputs', [])
     if (not isinstance(module_inputs, list) or len(module_inputs) > 8
             or any(not isinstance(name, str) or not name for name in module_inputs)
