@@ -214,6 +214,78 @@ def helpers(w):
   rows=json.loads(w.path(artifact['path']).read_text());row=next(r for r in rows if r['id']==identifier)
   text=row['text'];start=max(0,len(text)-offset-max_chars) if from_end else offset
   return {'id':identifier,'job_id':job_id,'which':which,'artifact_sha256':artifact['sha256'],'grade':row['grade'],'generated_tokens':row['generated_tokens'],'finish_reason':row['finish_reason'],'extracted_answer':row.get('extracted_answer'),'characters':len(text),'start':start,'text':text[start:start+max_chars]}
+
+ def _job_artifacts(job_id):
+  r=research.research_result(w.root,job_id)
+  arts=list(r.get('artifacts',[]))
+  m=r.get('artifact_manifest')
+  if m:arts=json.loads(w.path(m['path']).read_text())
+  return arts
+ def _generations(job_id,which):
+  art=next((a for a in _job_artifacts(job_id) if a.get('kind')=='generations' and a.get('model')==which),None)
+  if art is None:raise ValueError('no '+which+' generations in this job')
+  path=w.path(art['path'])
+  if digest(path)!=art['sha256']:raise ValueError('generation artifact hash mismatch')
+  return {(r['id'],r.get('sample',0)):r for r in json.loads(path.read_text())}
+ @app.tool()
+ def failure_anatomy(job_id:str,features:dict,which:str='original',source:str|None=None,tail_chars:int=3000,null_job_id:str|None=None)->dict:
+  """WHAT fails: break a generate job's outcome into failure mechanisms you name (no inference). features = {name: regex |
+  {regex, where: anywhere|head|tail|answer, min_count} | "@cut" | "@repetitive" | "@unparsed"}. One side (original|edited):
+  accuracy with/without each feature, risk difference +- SE, share of wrong items, ceiling_points (upper bound of an edit that
+  removes exactly that mechanism), co-occurrence. which=both: prevalence change and paired change inside/outside each feature;
+  null_job_id (a repeat run of the UNEDITED model on the same items) adds excess_over_null, because splits by an outcome-linked
+  feature (@cut implies wrong) are biased by regression to the mean."""
+  from .edit_design import failure_anatomy as fa
+  if which not in ('original','edited','both'):raise ValueError('which original|edited|both')
+  sides={s:_generations(job_id,s) for s in (['original','edited'] if which=='both' else [which])}
+  if source:
+   src={r['id']:r.get('source') for v in research.dataset(w.root,research.config(w.root)['dataset_path']).values() for r in v}
+   sides={s:{k:r for k,r in g.items() if src.get(k[0])==source} for s,g in sides.items()}
+  null=_generations(null_job_id,'original') if null_job_id else None
+  return {'job_id':job_id,**fa(sides,features,tail_chars,null),'model_forward_calls':0}
+ @app.tool()
+ def probe_trace(job_id:str,token:str|None=None,threshold:float=0.1,peaks:int=3,context_tokens:int=12,outcome_job_id:str|None=None,which:str='original',limit:int=40)->dict:
+  """WHEN could the model have done X? Reads a teacher_forced job run with observations.token_probe (log p of chosen single
+  tokens at every position, e.g. a stop/close token or an answer letter). Per item: where the token was actually written and,
+  before that, where its probability exceeded threshold (near misses), with the text at the peaks and what the model wrote
+  instead. Classes: took_clean, took_after_near_miss, near_miss_never_took (an edit can tip an existing decision there),
+  never_close (the decision is never reached; pushing the token cannot fix the item). outcome_job_id splits classes by the
+  grade of the generate job the contexts came from. Returns positions {id: [peaks]} for observations.positions in the next pass
+  (position p is the state that predicts token p+1)."""
+  from .edit_design import probe_trace as pt
+  if which not in ('original','edited'):raise ValueError('which original|edited')
+  arts=_job_artifacts(job_id)
+  P={a['id']:a for a in arts if a.get('kind')=='token_probe' and a.get('model')==which}
+  C={a['id']:a for a in arts if a.get('kind')=='probe_context_tokens' and a.get('model')==which}
+  if not P:raise ValueError('no token_probe arrays: run teacher_forced with observations.token_probe: ["<one token>"]')
+  toks=next(iter(P.values())).get('probe_tokens') or []
+  col=0 if token is None else (toks.index(token) if token in toks else None)
+  if col is None:raise ValueError(f'token {token!r} not probed in this job; probed: {toks}')
+  from transformers import AutoTokenizer
+  tk=AutoTokenizer.from_pretrained(str(w.root/'model'))
+  tid=tk.encode(toks[col],add_special_tokens=False)[0]
+  def load(a):
+   p=w.path(a['path'])
+   if digest(p)!=a['sha256']:raise ValueError('artifact hash mismatch')
+   return np.load(p,allow_pickle=False)
+  outcomes=None
+  if outcome_job_id:
+   outcomes={k[0]:('correct' if r.get('grade') is True else ('cut' if r.get('finish_reason')=='max_new_tokens' else 'wrong')) for k,r in _generations(outcome_job_id,'original').items()}
+  res=pt({i:load(a)[:,col] for i,a in P.items()},{i:load(a).astype(np.int64) for i,a in C.items()},tid,threshold,peaks,
+         lambda ids:tk.decode(ids),context_tokens,outcomes,limit)
+  return {'job_id':job_id,'token':toks[col],**res,'model_forward_calls':0}
+ @app.tool()
+ def direction_stats(group_a:dict,group_b:dict,output:str,seed:int=0)->dict:
+  """Reliability of a contrast (mean-difference / steering) direction d = mean(A) - mean(B) before it becomes an edit. Inputs
+  are hash-bound arrays [items, features] (3-D averaged over positions), at least 8 items each. Saves d; returns split-half
+  cosines, label-permutation null, held-out effect size, dominant features and warnings. Statistics only; selects nothing."""
+  from .edit_design import direction_stats as ds
+  d,stats=ds(w.ref(group_a),w.ref(group_b),seed)
+  p=w.new(output,'analysis');p.parent.mkdir(parents=True,exist_ok=True)
+  with p.open('xb') as f:np.save(f,d,allow_pickle=False)
+  out={'path':str(p.relative_to(w.root)),'sha256':digest(p),**stats,'model_forward_calls':0}
+  dump_new(Path(str(p)+'.json'),out)
+  return out
  @app.tool()
  def freeze_candidate(candidate_dir:str,evidence_job_ids:list[str],decision:str,explanation:str)->dict:
   """Freeze one caller-selected candidate and its evidence once. This records selection, never certifies a performance gain. Held-out evaluation is separate."""
