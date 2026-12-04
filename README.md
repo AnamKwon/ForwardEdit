@@ -2,17 +2,19 @@
 
 **An LLM reads a model's weights and writes the weight edit itself. No training, no gradients; the GPU runs inference only.**
 
-[한국어](README.ko.md) · [Full guide (install, tools, past studies)](docs/README_FULL.md) · [Status (KO)](docs/STATUS_1204.ko.md) · [Manuscript draft](paper/cross-task/manuscript_v2.md) · [Experiment names](docs/EXPERIMENT_NAMES.md)
+[한국어](README.ko.md) · [Full guide (install, tools, past studies)](docs/README_FULL.md) · [Status (KO)](docs/STATUS_1205.ko.md) · [Manuscript draft](paper/cross-task/manuscript_v2.md) · [Experiment names](docs/EXPERIMENT_NAMES.md)
 
 ![Summary of results: fact edits with context beat logit bias and steering on sealed data; without context, LoRA/MEMIT win; on IFEval thinking mode the edit is below budget forcing; decoding alone fixes most 4B defects.](docs/assets/summary/results_summary.png)
 
-## Results at a glance (updated 2026-12-04)
+## Results at a glance (updated 2026-12-05)
 
 | | Result | Verdict |
 |---|---|---|
 | ✅ Real-knowledge insertion (9B) | 70 rarely used MLP neurons repurposed as memory slots: sealed new facts **+73.3**; known facts, GSM, MMLU and ARC kept. Same-data LoRA +89.2 | Pass; LoRA higher |
 | ✅/❌ Weights only vs forward observation (0.8B last letter) | Weights only: found the right head (L19 h5) but the edits had no effect. Forward allowed: an edit of that head passed sealed, **+8.2 ± 2.2** | Effective values needed forward observation |
-| ❌ 27B 4-bit knowledge insertion | New facts +70.8, but same-region known capitals −10.0 | Neighbour damage; host-select rerun in progress |
+| ✅ 27B 4-bit knowledge insertion (run 4) | Sealed new facts **+56.7 ± 4.5** (68 wrong→right / 0 right→wrong), known facts −1.25 (n.s.), GSM/MMLU/ARC kept. Run 2 had +70.8 but known capitals −10.0 (fail) | Pass; LoRA comparison running |
+| ⚠️ 0.8B last-letter comparators | LLM edit +8.2 vs LoRA **+22.5**; full FT +19.3 (ARC −3.4, fail); same-slice FT +15.0 (ARC fail). Same-norm random deltas −1.8..0, sign flip −35.7 | Gain is specific to the designed values; LoRA higher |
+| ❌ Weights-only vs forward, 3 more tasks | Weights-only: 4/4 failed validation. Forward: sealed pass 1/4; 2 validation passes did not transfer (1 explained by wording dependence) | Forward editing is not reliably reproducible |
 | ❌ Coding (4B Go) | One "end the answer" neuron: HumanEval-Go +4.55 ± 2.81 (z 1.6). LoRA +1.95 | Below the bar; above LoRA |
 | ✅ Fact edit, fact in context (4B) | Sealed S **.920** vs .758 for the best no-edit setting. The margin holds after removing overlapping items: +.17 / +.13 (95% CI > 0). | Holds under pre-registered controls |
 | ⚠️ Fact edit, no context (4B) | .682, below ROME .806, MEMIT .897 and LoRA .898. | Fitted methods win |
@@ -43,6 +45,7 @@ Claims follow three tiers ([protocol](docs/EDIT_EVALUATION_PROTOCOL.md#compariso
 ## Daily log
 | Date | One line |
 |---|---|
+| 12-05 | 27B knowledge insertion run 4 passed sealed: +56.7, no known-fact damage. 0.8B last letter: LoRA +22.5 > edit +8.2; same-shape random deltas did nothing, sign flip −35.7. Weights-only editor failed 4/4; forward editor passed sealed 1/4. [log](docs/daily/2026-12-05.ko.md) |
 | 12-04 | A weights-only editor had no effect; a forward-observing editor passed sealed (+8.2, 0.8B last letter). 27B knowledge insertion failed on neighbour damage. Go coding +4.55 (below bar). 12-02/03: 9B knowledge +73.3 pass (LoRA +89.2); 0.8B verb local edit +66.4 pass (LoRA +84.5). [log](docs/daily/2026-12-04.ko.md) |
 | 12-01 | Second letter-constraint run also ended with no freeze (confirmation +3.5±3.3). An LLM-written rule changed all 186 matrices of the 0.8B model: sealed S .833 vs no-edit .836 (PS +10.0±3.4, regression pass). Versus full FT (.994): cosine 0, effect in L0–7 vs FT's L8–15, a different solution. [log](docs/daily/2026-12-01.ko.md) |
 | 11-30 | First IFBench letter run ended with no freeze; budget forcing on the test: .617 vs .603 (+1.3, CI [0.0,+3.0]). Second run with edit-design tools (in progress): a gated L29 neuron edit that closes runaway enumeration gives +6.0±3.4 on unexposed letter items (truncation .264→.128), no loss on other constraints; not yet frozen. [log](docs/daily/2026-11-30.ko.md) |
