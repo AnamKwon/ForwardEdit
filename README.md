@@ -2,14 +2,18 @@
 
 **An LLM reads a model's weights and writes the weight edit itself. No training, no gradients; the GPU runs inference only.**
 
-[한국어](README.ko.md) · [Full guide (install, tools, past studies)](docs/README_FULL.md) · [Status (KO)](docs/STATUS_1125.ko.md) · [Manuscript draft](paper/cross-task/manuscript_v2.md) · [Experiment names](docs/EXPERIMENT_NAMES.md)
+[한국어](README.ko.md) · [Full guide (install, tools, past studies)](docs/README_FULL.md) · [Status (KO)](docs/STATUS_1204.ko.md) · [Manuscript draft](paper/cross-task/manuscript_v2.md) · [Experiment names](docs/EXPERIMENT_NAMES.md)
 
 ![Summary of results: fact edits with context beat logit bias and steering on sealed data; without context, LoRA/MEMIT win; on IFEval thinking mode the edit is below budget forcing; decoding alone fixes most 4B defects.](docs/assets/summary/results_summary.png)
 
-## Results at a glance (updated 2026-11-28)
+## Results at a glance (updated 2026-12-04)
 
 | | Result | Verdict |
 |---|---|---|
+| ✅ Real-knowledge insertion (9B) | 70 rarely used MLP neurons repurposed as memory slots: sealed new facts **+73.3**; known facts, GSM, MMLU and ARC kept. Same-data LoRA +89.2 | Pass; LoRA higher |
+| ✅/❌ Weights only vs forward observation (0.8B last letter) | Weights only: found the right head (L19 h5) but the edits had no effect. Forward allowed: an edit of that head passed sealed, **+8.2 ± 2.2** | Effective values needed forward observation |
+| ❌ 27B 4-bit knowledge insertion | New facts +70.8, but same-region known capitals −10.0 | Neighbour damage; host-select rerun in progress |
+| ❌ Coding (4B Go) | One "end the answer" neuron: HumanEval-Go +4.55 ± 2.81 (z 1.6). LoRA +1.95 | Below the bar; above LoRA |
 | ✅ Fact edit, fact in context (4B) | Sealed S **.920** vs .758 for the best no-edit setting. The margin holds after removing overlapping items: +.17 / +.13 (95% CI > 0). | Holds under pre-registered controls |
 | ⚠️ Fact edit, no context (4B) | .682, below ROME .806, MEMIT .897 and LoRA .898. | Fitted methods win |
 | ❌ 9B fact edit vs LoRA, same data | 40 rows: LoRA .743, edit .737 (both neighbours −12.5). 200: LoRA **.994**, edit did not freeze. 620: LoRA **.996**, edit .836 (ARC −0.85). | LoRA equal or better at every data size |
@@ -39,6 +43,7 @@ Claims follow three tiers ([protocol](docs/EDIT_EVALUATION_PROTOCOL.md#compariso
 ## Daily log
 | Date | One line |
 |---|---|
+| 12-04 | A weights-only editor had no effect; a forward-observing editor passed sealed (+8.2, 0.8B last letter). 27B knowledge insertion failed on neighbour damage. Go coding +4.55 (below bar). 12-02/03: 9B knowledge +73.3 pass (LoRA +89.2); 0.8B verb local edit +66.4 pass (LoRA +84.5). [log](docs/daily/2026-12-04.ko.md) |
 | 12-01 | Second letter-constraint run also ended with no freeze (confirmation +3.5±3.3). An LLM-written rule changed all 186 matrices of the 0.8B model: sealed S .833 vs no-edit .836 (PS +10.0±3.4, regression pass). Versus full FT (.994): cosine 0, effect in L0–7 vs FT's L8–15, a different solution. [log](docs/daily/2026-12-01.ko.md) |
 | 11-30 | First IFBench letter run ended with no freeze; budget forcing on the test: .617 vs .603 (+1.3, CI [0.0,+3.0]). Second run with edit-design tools (in progress): a gated L29 neuron edit that closes runaway enumeration gives +6.0±3.4 on unexposed letter items (truncation .264→.128), no loss on other constraints; not yet frozen. [log](docs/daily/2026-11-30.ko.md) |
 | 11-29 | 4B IFBench "letter-constraint over-thinking" preregistered; budget forcing (16384) chosen as comparator. Editor in progress (19/40): boosting the reasoning-close token cut truncation but is at noise on unexposed items (+2.67±3.53). Failed-candidate postmortem led to edit-design tools (staging). [log](docs/daily/2026-11-29.ko.md) |
