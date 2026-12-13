@@ -2,7 +2,7 @@
 
 **LLM이 모델의 가중치와 순전파 활성화를 관찰하고, 편집 내용을 스스로 설계합니다. 학습이나 경사 계산은 하지 않고, GPU는 추론에만 씁니다.** 가중치만 읽어서는 부족했습니다. 가중치만 보는 편집기는 4개 연구 중 0개를 동결했고, 통과한 편집은 모두 순전파 관찰에 의존했습니다.
 
-[English](README.md) · [전체 안내 (설치, 도구, 과거 연구)](docs/README_FULL.ko.md) · [현황 정리](docs/STATUS_1205.ko.md) · [논문 원고](paper/cross-task/manuscript_v2.md) · [논문 준비도](docs/PAPER_READINESS_1125.ko.md) · [실험 이름표](docs/EXPERIMENT_NAMES.md)
+[English](README.md) · [전체 안내 (설치, 도구, 과거 연구)](docs/README_FULL.ko.md) · [현황 정리](docs/STATUS_1205.ko.md) · [주말 정리 12-12–13](docs/WEEKEND_1212_1213.ko.md) · [논문 원고](paper/cross-task/manuscript_v2.md) · [논문 준비도](docs/PAPER_READINESS_1125.ko.md) · [실험 이름표](docs/EXPERIMENT_NAMES.md)
 
 ![결과 요약: 맥락이 있는 사실 편집은 봉인 세트에서 logit bias·steering보다 높고, 맥락이 없으면 LoRA·MEMIT가 높습니다. IFEval thinking에서는 편집이 budget forcing보다 낮고, 4B 결함은 디코딩 설정만으로 대부분 해결됩니다.](docs/assets/summary/results_summary.png)
 
