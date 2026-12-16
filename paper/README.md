@@ -8,7 +8,7 @@ The primary manuscript is in **English**. The Korean version follows the same ar
 - [Extracted values and published-source hashes](evidence.json)
 - [References (BibTeX)](references.bib)
 - [Cross-task study draft (2026-11, artifacts not bundled)](cross-task/README.md)
-- [Retrieval-based multi-hop editing at scale: locality, label contamination, temporal inversion (Korean draft v0.2, 2026-12, artifacts not bundled)](retrieval-edit/README.md)
+- [Retrieval-based multi-hop editing at scale: locality, label contamination, temporal inversion (Korean draft v0.3, 2026-12, artifacts not bundled)](retrieval-edit/README.md)
 - [Figure 1 (SVG)](figures/recorded-effects.svg) · [PDF](figures/recorded-effects.pdf) · [PNG](figures/recorded-effects.png)
 
 **Working title:** *ForwardEdit: Auditing LLM-Directed Weight Interventions Without Gradient-Based Training*.
