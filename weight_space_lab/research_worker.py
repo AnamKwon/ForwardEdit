@@ -452,6 +452,20 @@ TEACHER_HEAD_BYTES = 64 * 1024 * 1024
 TEACHER_HEAD_TOKENS = 128
 
 
+def resolve_token_probe(tokenizer, spec):
+    """Token ids for observations.token_probe; each string must be exactly one token."""
+    tp = (spec.get('observations') or {}).get('token_probe')
+    if not tp:
+        return None
+    out = []
+    for t in tp:
+        ids = tokenizer.encode(t, add_special_tokens=False)
+        if len(ids) != 1:
+            raise ValueError(f'token_probe {t!r} is {len(ids)} tokens {[tokenizer.decode([i]) for i in ids]}; give single tokens')
+        out.append(int(ids[0]))
+    return {'tokens': list(tp), 'ids': out}
+
+
 def teacher(model, rows, artifacts, which, obs):
     import torch
     results, calls = [], 0
@@ -493,6 +507,8 @@ def teacher(model, rows, artifacts, which, obs):
                 calls += 1
             # Only O(T) target scores leave GPU; never retain T*vocab logits.
             scores = np.empty(length, dtype=np.float32)
+            pids = getattr(obs, 'probe_ids', None)
+            probe = np.empty((length, len(pids['ids'])), dtype=np.float32) if pids else None
             correct = 0
             for start in range(0, length, chunk_size):
                 end = min(length, start + chunk_size)
@@ -507,7 +523,10 @@ def teacher(model, rows, artifacts, which, obs):
                 if logits.shape != (end-start, vocab) or not torch.isfinite(logits).all():
                     raise ValueError('invalid teacher logits')
                 targets = batch[0, start+1:end+1]
-                lp = logits.gather(1, targets[:, None]).squeeze(1) - logits.logsumexp(-1)
+                lse = logits.logsumexp(-1)
+                lp = logits.gather(1, targets[:, None]).squeeze(1) - lse
+                if probe is not None:
+                    probe[start:end] = (logits[:, pids['ids']] - lse[:, None]).cpu().numpy()
                 scores[start:end] = lp.cpu().numpy()
                 correct += int((logits.argmax(-1) == targets).sum())
                 del raw, logits, lp
@@ -517,6 +536,9 @@ def teacher(model, rows, artifacts, which, obs):
                 del out
             nll = -float(scores.astype(np.float64).sum())
             path = artifacts.save(scores, 'target_logprobs', which, id=row['id'])
+            if probe is not None:
+                artifacts.save(probe, 'token_probe', which, id=row['id'], probe_tokens=pids['tokens'])
+                artifacts.save(np.asarray(row['tokens'], dtype=np.float32), 'probe_context_tokens', which, id=row['id'])
             results.append({'id': row['id'], 'tokens': length, 'nll': nll/length, 'accuracy': correct/length, 'logprobs_path': path})
             total_loss += nll
             total_correct += correct
@@ -695,6 +717,7 @@ def execute(root, jid):
         processor = load_processor(root, c['multimodal'])
     rows = tokenize(tokenizer, examples, spec['type'], c.get('prompt_suffix', '\nReturn the final answer in \\boxed{...}.'),
                     root=root, processor=processor)
+    probe_ids = resolve_token_probe(tokenizer, spec) if spec['type'] == 'teacher_forced' else None
     artifacts = Artifacts(root, d, c['max_artifact_bytes_per_job'])
     image_metadata = []
     for row in rows:
@@ -729,6 +752,7 @@ def execute(root, jid):
         precision_policies[which] = getattr(model, '_research_precision_policy', {})
         validate_tokens(model, rows, c, spec)
         obs = Observations(model, spec.get('observations', {}), artifacts, which)
+        obs.probe_ids = probe_ids
         try:
             obs.estimate(rows, spec['n'], spec['type'] == 'generate')
             if spec['type'] == 'generate':
